@@ -1,7 +1,7 @@
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import { AfflictionService } from '../services/AfflictionService.js';
 import { AfflictionParser } from '../services/AfflictionParser.js';
-import { applyMessageAfflictionContext, shouldSkipPromptAffliction } from '../utils.js';
+import { applyMessageAfflictionContext, rememberSkip, resolveOriginItem, shouldSkipPromptAffliction } from '../utils.js';
 import { AfflictionItemResolver } from '../services/AfflictionItemResolver.js';
 import { FeatsService } from '../services/FeatsService.js';
 import { getSystemFlags } from '../systemCompat.js';
@@ -252,12 +252,17 @@ async function addApplyAfflictionButton(message, htmlElement) {
   rollNote.appendChild(buttonContainer);
 }
 
+// Messages already parsed and found to carry no affliction: chat re-renders each card often, and
+// every check resolves the origin item and runs the affliction parser on it.
+const noApplyAfflictionMessages = new Set();
+
 async function addApplyAfflictionToSelectedButton(message, htmlElement) {
   if (!game.user.isGM) return;
 
   if (htmlElement.dataset.applyAfflictionToSelectedEnabled === 'true') {
     return;
   }
+  if (noApplyAfflictionMessages.has(message.id)) return;
 
   const itemUuid = getSystemFlags(message)?.origin?.uuid;
 
@@ -269,12 +274,7 @@ async function addApplyAfflictionToSelectedButton(message, htmlElement) {
     return;
   }
 
-  let item;
-  try {
-    item = await fromUuid(itemUuid);
-  } catch (error) {
-    // ignore — will try fallbacks below
-  }
+  let item = await resolveOriginItem(itemUuid);
 
   // Fallback to embedded spell data from casting flags (e.g. consumed scrolls/wands)
   if (!item) {
@@ -303,6 +303,7 @@ async function addApplyAfflictionToSelectedButton(message, htmlElement) {
   }
 
   if (!afflictionData || shouldSkipPromptAffliction(afflictionData)) {
+    rememberSkip(noApplyAfflictionMessages, message.id);
     return;
   }
 

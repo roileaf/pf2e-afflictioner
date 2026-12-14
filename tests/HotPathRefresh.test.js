@@ -75,8 +75,18 @@ describe('scene-wide indicator refresh avoids redundant work', () => {
 
     await VisualService.refreshAllIndicators();
 
-    expect(newlySick.document.setFlag).toHaveBeenCalledWith(MODULE_ID, 'hasAffliction', true);
-    expect(recovered.document.unsetFlag).toHaveBeenCalledWith(MODULE_ID, 'hasAffliction');
+    // Flag and tint are written together, in one update per token.
+    expect(newlySick.document.update).toHaveBeenCalledTimes(1);
+    expect(newlySick.document.update).toHaveBeenCalledWith(expect.objectContaining({
+      [`flags.${MODULE_ID}.hasAffliction`]: true,
+      'texture.tint': '#ffdfdf',
+    }));
+    expect(recovered.document.update).toHaveBeenCalledTimes(1);
+    const recoveredUpdate = recovered.document.update.mock.calls[0][0];
+    expect(recoveredUpdate['texture.tint']).toBeNull();
+    expect(
+      `flags.${MODULE_ID}.-=hasAffliction` in recoveredUpdate || recoveredUpdate.flags?.[MODULE_ID]?.hasAffliction !== undefined
+    ).toBe(true);
   });
 });
 
@@ -128,12 +138,22 @@ describe('token tools scene-control refresh', () => {
     global.game.settings.get = jest.fn(() => true);
   });
 
-  test('a burst of selections reads the setting and re-renders scene controls once', async () => {
-    const { onControlToken } = await import('../scripts/hooks/tokenTools.js');
-    for (let index = 0; index < 100; index += 1) onControlToken({ id: `t${index}` }, true);
-    await Promise.resolve();
-    expect(game.settings.get).toHaveBeenCalledTimes(1);
-    expect(ui.controls.render).toHaveBeenCalledTimes(1);
+  test('a burst of selections updates the tool button in place once, without re-rendering scene controls', async () => {
+    const toolEl = { style: { display: 'none' }, classList: { toggle: jest.fn() } };
+    const querySpy = jest.spyOn(document, 'querySelector').mockImplementation(() => toolEl);
+    global.canvas = { tokens: { controlled: [{ id: 't1', document: { getFlag: () => ({ poison: {} }) }, actor: {} }] } };
+    try {
+      const { onControlToken } = await import('../scripts/hooks/tokenTools.js');
+      for (let index = 0; index < 100; index += 1) onControlToken({ id: `t${index}` }, true);
+      await Promise.resolve();
+      expect(game.settings.get).toHaveBeenCalledTimes(1);
+      expect(ui.controls.render).not.toHaveBeenCalled();
+      expect(querySpy).toHaveBeenCalledTimes(1);
+      expect(toolEl.style.display).toBe('');
+      expect(toolEl.classList.toggle).toHaveBeenCalledWith('active', true);
+    } finally {
+      querySpy.mockRestore();
+    }
   });
 
   test('token updates without afflictioner flags never read settings', async () => {

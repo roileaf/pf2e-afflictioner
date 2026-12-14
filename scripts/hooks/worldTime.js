@@ -3,6 +3,7 @@ import { AfflictionParser } from '../services/AfflictionParser.js';
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import * as WeaponCoatingStore from '../stores/WeaponCoatingStore.js';
 import { AddictionService } from '../services/AddictionService.js';
+import { isActiveGM } from '../utils.js';
 
 async function processAfflictionsForToken(token, afflictions, delta) {
   for (const [id, affliction] of Object.entries(afflictions)) {
@@ -180,7 +181,7 @@ async function processAfflictionsForOffSceneActor(actor, afflictions, delta) {
 }
 
 export async function onWorldTimeUpdate(worldTime, delta) {
-  if (!game.user.isGM) return;
+  if (!isActiveGM()) return;
 
   if (delta < 1) return;
 
@@ -189,7 +190,12 @@ export async function onWorldTimeUpdate(worldTime, delta) {
   for (const token of canvas?.tokens?.placeables ?? []) {
     const afflictions = AfflictionStore.getAfflictions(token);
     if (Object.keys(afflictions).length === 0) continue;
-    if (token.document.actorLink && token.actor) seenActorIds.add(token.actor.id);
+    // A linked actor's afflictions live on the actor: two of its tokens on the scene must not
+    // advance them twice.
+    if (token.document.actorLink && token.actor) {
+      if (seenActorIds.has(token.actor.id)) continue;
+      seenActorIds.add(token.actor.id);
+    }
 
     await processAfflictionsForToken(token, afflictions, delta);
   }

@@ -19,9 +19,14 @@ function getActiveTokensForActor(actor) {
   return placeables.filter(token => token.actor?.id === actor.id);
 }
 
+// These hooks run on every client. With a GM online only the active GM writes the indicator, so
+// the GM and each owner no longer race to write the same flag and tint. Without one, owners can.
 function canModifyToken(token) {
   const doc = token?.document;
   if (!doc) return false;
+
+  const activeGM = game.users?.activeGM;
+  if (activeGM) return activeGM.id === game.user.id;
 
   return (
     game.user.isGM ||
@@ -84,29 +89,39 @@ export class VisualService {
     }
   }
 
+  // Flag and tint go out as one token update (one broadcast, one redraw) instead of two.
   static async addIndicatorElement(token) {
     if (!canModifyToken(token)) return;
 
+    const update = {};
     if (token.document.getFlag?.(MODULE_ID, 'hasAffliction') !== true) {
-      await token.document.setFlag(MODULE_ID, 'hasAffliction', true);
+      update[`flags.${MODULE_ID}.hasAffliction`] = true;
     }
 
     const tint = getStoredTint(token);
     if (!tint || String(tint) === '#ffffff') {
-      await token.document.update({ 'texture.tint': AFFLICTION_TINT });
+      update['texture.tint'] = AFFLICTION_TINT;
     }
+
+    if (Object.keys(update).length) await token.document.update(update);
   }
 
   static async removeIndicatorElement(token) {
     if (!canModifyToken(token)) return;
 
+    const update = {};
     if (token.document.getFlag?.(MODULE_ID, 'hasAffliction') !== undefined) {
-      await token.document.unsetFlag(MODULE_ID, 'hasAffliction');
+      // v14 removes keys with the ForcedDeletion operator (what unsetFlag uses); v13 uses "-=".
+      const ForcedDeletion = globalThis.foundry?.data?.operators?.ForcedDeletion;
+      if (ForcedDeletion) update.flags = { [MODULE_ID]: { hasAffliction: new ForcedDeletion() } };
+      else update[`flags.${MODULE_ID}.-=hasAffliction`] = null;
     }
 
     if (String(getStoredTint(token)) === AFFLICTION_TINT) {
-      await token.document.update({ 'texture.tint': null });
+      update['texture.tint'] = null;
     }
+
+    if (Object.keys(update).length) await token.document.update(update);
   }
 
   static async refreshAllIndicators() {

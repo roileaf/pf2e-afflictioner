@@ -4,6 +4,7 @@ import { AfflictionService } from './AfflictionService.js';
 import { FeatsService } from './FeatsService.js';
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import { getSystemFlags } from '../systemCompat.js';
+import { watchChatMessage } from '../utils.js';
 
 export class SocketService {
   /**
@@ -703,21 +704,21 @@ export class SocketService {
 
       const confirmationFlags = { ...this._lastRerollConfirmationFlags };
       const speakerActorId = oldMessage.speaker?.actor;
-      Hooks.once('createChatMessage', async (newMsg) => {
-        if (!speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId) {
-          await newMsg.update({ 'flags.pf2e-afflictioner': confirmationFlags });
-        }
-      });
+      watchChatMessage(
+        (newMsg) => !speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId,
+        (newMsg) => newMsg.update({ 'flags.pf2e-afflictioner': confirmationFlags }),
+        { timeoutMs: 60000 }
+      );
     }
 
     if (oldMessage.flags?.['pf2e-afflictioner']?.needsCounteractConfirmation) {
       const counteractFlags = { ...oldMessage.flags['pf2e-afflictioner'] };
       const speakerActorId = oldMessage.speaker?.actor;
-      Hooks.once('createChatMessage', async (newMsg) => {
-        if (!speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId) {
-          await newMsg.update({ 'flags.pf2e-afflictioner': counteractFlags });
-        }
-      });
+      watchChatMessage(
+        (newMsg) => !speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId,
+        (newMsg) => newMsg.update({ 'flags.pf2e-afflictioner': counteractFlags }),
+        { timeoutMs: 60000 }
+      );
     }
   }
 

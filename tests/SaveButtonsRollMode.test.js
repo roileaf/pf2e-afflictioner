@@ -33,7 +33,8 @@ describe('save button roll modes', () => {
       },
     };
     global.Hooks = {
-      on: jest.fn(),
+      on: jest.fn(() => 1),
+      off: jest.fn(),
       once: jest.fn(),
     };
     global.canvas = {

@@ -73,12 +73,38 @@ export async function addAffliction(token, afflictionData) {
   await setAfflictions(token, afflictions);
 }
 
+// Every write broadcasts to all clients and wakes their update hooks; skip ones that change nothing.
+function _updatesChangeAffliction(affliction, updates) {
+  return Object.entries(updates ?? {}).some(([key, value]) => {
+    const current = affliction[key];
+    if (current === value) return false;
+    if (current && value && typeof current === 'object' && typeof value === 'object') {
+      return JSON.stringify(current) !== JSON.stringify(value);
+    }
+    return true;
+  });
+}
+
 export async function updateAffliction(token, afflictionId, updates) {
   const afflictions = { ...getAfflictions(token) };
   if (afflictions[afflictionId]) {
+    if (!_updatesChangeAffliction(afflictions[afflictionId], updates)) return;
     afflictions[afflictionId] = { ...afflictions[afflictionId], ...updates };
     await setAfflictions(token, afflictions);
   }
+}
+
+// Apply several afflictions' patches in a single flag write: { [afflictionId]: updates }.
+export async function updateAfflictions(token, patchesById) {
+  const afflictions = { ...getAfflictions(token) };
+  let changed = false;
+  for (const [afflictionId, updates] of Object.entries(patchesById ?? {})) {
+    const current = afflictions[afflictionId];
+    if (!current || !_updatesChangeAffliction(current, updates)) continue;
+    afflictions[afflictionId] = { ...current, ...updates };
+    changed = true;
+  }
+  if (changed) await setAfflictions(token, afflictions);
 }
 
 export async function removeAffliction(token, afflictionId) {

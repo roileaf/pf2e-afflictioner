@@ -36,8 +36,7 @@ export function onGetSceneControlButtons(controls) {
 }
 
 export function onRenderSceneControls() {
-  const allowPlayer = game.settings.get(MODULE_ID, 'allowPlayerWeaponCoatingAccess');
-  if (!game.user?.isGM && !allowPlayer) return;
+  if (!game.user?.isGM && !game.settings.get(MODULE_ID, 'allowPlayerWeaponCoatingAccess')) return;
   if (!game.settings.get(MODULE_ID, 'useTokenToolsButton')) return;
 
   const toolEl = document.querySelector('[data-tool="pf2e-afflictioner-manage"]');
@@ -67,15 +66,16 @@ export function onUpdateToken(tokenDocument, changes) {
   const controlled = canvas?.tokens?.controlled ?? [];
   if (!controlled.some(t => t.document.id === tokenDocument.id)) return;
 
-  ui.controls?.render();
+  // Only the tool's visibility/active state depends on the token; update it in place rather
+  // than re-rendering the whole scene-controls bar.
+  onRenderSceneControls();
 }
 
 let controlsRenderQueued = false;
 
 function renderControlsForSelection() {
   controlsRenderQueued = false;
-  if (!game.settings.get(MODULE_ID, 'useTokenToolsButton')) return;
-  ui.controls?.render();
+  onRenderSceneControls();
 }
 
 export function onControlToken() {

@@ -1,5 +1,6 @@
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import { getSystemFlags } from '../systemCompat.js';
+import { watchChatMessage } from '../utils.js';
 
 const BLIND_MESSAGE_MODE = 'blind';
 
@@ -91,11 +92,10 @@ function registerInitialSaveButtons(root) {
       const isBlindRoll = btn.dataset.blindRoll === 'true' || actor.type === 'npc';
 
       let rollMessageId = null;
-      Hooks.once('createChatMessage', (message) => {
-        if (message.actor?.id === actor.id && getSystemFlags(message)?.context?.type === 'saving-throw') {
-          rollMessageId = message.id;
-        }
-      });
+      const stopWatchingRoll = watchChatMessage(
+        (message) => message.actor?.id === actor.id && getSystemFlags(message)?.context?.type === 'saving-throw',
+        (message) => { rollMessageId = message.id; }
+      );
 
       const rollOptions = { dc: { value: currentDC }, ...getCheckDialogRollOptions(event) };
       const traitRollOptions = getAfflictionTraitRollOptions(affliction);
@@ -113,6 +113,7 @@ function registerInitialSaveButtons(root) {
 
       await new Promise(resolve => setTimeout(resolve, 100));
 
+      stopWatchingRoll();
       if (!rollMessageId) {
         rollMessageId = game.messages.contents[game.messages.contents.length - 1]?.id;
       }
@@ -207,11 +208,10 @@ function registerStageSaveButtons(root) {
       }
 
       let rollMessageId = null;
-      Hooks.once('createChatMessage', (message) => {
-        if (message.actor?.id === actor.id && getSystemFlags(message)?.context?.type === 'saving-throw') {
-          rollMessageId = message.id;
-        }
-      });
+      const stopWatchingRoll = watchChatMessage(
+        (message) => message.actor?.id === actor.id && getSystemFlags(message)?.context?.type === 'saving-throw',
+        (message) => { rollMessageId = message.id; }
+      );
 
       const stageRollOptions = { dc: { value: currentDC }, ...getCheckDialogRollOptions(event) };
       const traitRollOptions = getAfflictionTraitRollOptions(affliction);
@@ -229,6 +229,7 @@ function registerStageSaveButtons(root) {
 
       await new Promise(resolve => setTimeout(resolve, 100));
 
+      stopWatchingRoll();
       if (!rollMessageId) {
         rollMessageId = game.messages.contents[game.messages.contents.length - 1]?.id;
       }
@@ -322,15 +323,15 @@ function registerReferencedSaveButtons(root) {
       if (isNpc) rollOptions.messageMode = BLIND_MESSAGE_MODE;
 
       let rollMessage = null;
-      Hooks.once('createChatMessage', (message) => {
-        if (message.actor?.id === actor.id && getSystemFlags(message)?.context?.type === 'saving-throw') {
-          rollMessage = message;
-        }
-      });
+      const stopWatchingRoll = watchChatMessage(
+        (message) => message.actor?.id === actor.id && getSystemFlags(message)?.context?.type === 'saving-throw',
+        (message) => { rollMessage = message; }
+      );
 
       await actor.saves[saveType].roll(rollOptions);
       await new Promise(resolve => setTimeout(resolve, 100));
 
+      stopWatchingRoll();
       if (!rollMessage) {
         rollMessage = game.messages.contents[game.messages.contents.length - 1];
       }

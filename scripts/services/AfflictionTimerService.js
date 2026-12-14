@@ -83,6 +83,10 @@ export class AfflictionTimerService {
 
   static async checkDurations(token, _combat) {
     const afflictions = AfflictionStore.getAfflictions(token);
+    // One flag write per token per round, however many afflictions it has (each write
+    // broadcasts to every client).
+    const patches = {};
+    const expired = [];
 
     for (const [_id, affliction] of Object.entries(afflictions)) {
       if (affliction.isAddiction) continue;
@@ -91,24 +95,25 @@ export class AfflictionTimerService {
       if (affliction.inOnset) continue;
 
       const newMaxDurationElapsed = (affliction.maxDurationElapsed || 0) + 6;
-      await AfflictionStore.updateAffliction(token, affliction.id, {
-        maxDurationElapsed: newMaxDurationElapsed
-      });
+      const patch = { maxDurationElapsed: newMaxDurationElapsed };
 
       const maxDurationSeconds = AfflictionParser.durationToSeconds(affliction.maxDuration);
-
       if (newMaxDurationElapsed >= maxDurationSeconds && !affliction.maxDurationExpired) {
-        await AfflictionStore.updateAffliction(token, affliction.id, {
-          maxDurationExpired: true
-        });
-
-        await AfflictionChatService.postMaxDurationExpired(token, affliction);
-
-        ui.notifications.warn(game.i18n.format('PF2E_AFFLICTIONER.NOTIFICATIONS.MAX_DURATION_EXPIRED', {
-          afflictionName: affliction.name,
-          tokenName: token.name
-        }));
+        patch.maxDurationExpired = true;
+        expired.push(affliction);
       }
+      patches[affliction.id] = patch;
+    }
+
+    if (Object.keys(patches).length) await AfflictionStore.updateAfflictions(token, patches);
+
+    for (const affliction of expired) {
+      await AfflictionChatService.postMaxDurationExpired(token, affliction);
+
+      ui.notifications.warn(game.i18n.format('PF2E_AFFLICTIONER.NOTIFICATIONS.MAX_DURATION_EXPIRED', {
+        afflictionName: affliction.name,
+        tokenName: token.name
+      }));
     }
   }
 
@@ -118,17 +123,15 @@ export class AfflictionTimerService {
     if (affliction.inOnset) return false;
 
     const newMaxDurationElapsed = (affliction.maxDurationElapsed || 0) + deltaSeconds;
+    const maxDurationSeconds = AfflictionParser.durationToSeconds(affliction.maxDuration);
+    const justExpired = newMaxDurationElapsed >= maxDurationSeconds && !affliction.maxDurationExpired;
+
     await AfflictionStore.updateAffliction(token, affliction.id, {
-      maxDurationElapsed: newMaxDurationElapsed
+      maxDurationElapsed: newMaxDurationElapsed,
+      ...(justExpired ? { maxDurationExpired: true } : {})
     });
 
-    const maxDurationSeconds = AfflictionParser.durationToSeconds(affliction.maxDuration);
-
-    if (newMaxDurationElapsed >= maxDurationSeconds && !affliction.maxDurationExpired) {
-      await AfflictionStore.updateAffliction(token, affliction.id, {
-        maxDurationExpired: true
-      });
-
+    if (justExpired) {
       await AfflictionChatService.postMaxDurationExpired(token, affliction);
 
       ui.notifications.warn(game.i18n.format('PF2E_AFFLICTIONER.NOTIFICATIONS.MAX_DURATION_EXPIRED', {

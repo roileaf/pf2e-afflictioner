@@ -1,8 +1,9 @@
 import { AfflictionService } from '../services/AfflictionService.js';
 import * as WeaponCoatingStore from '../stores/WeaponCoatingStore.js';
+import { isActiveGM } from '../utils.js';
 
 export async function onCombatPreUpdate(combat, changed, _options, _userId) {
-  if (!game.user.isGM) return;
+  if (!isActiveGM()) return;
   if (!('turn' in changed) && !('round' in changed)) return;
   if (!combat.started || !combat.combatant) return;
 
@@ -10,13 +11,20 @@ export async function onCombatPreUpdate(combat, changed, _options, _userId) {
 }
 
 export async function onCombatUpdate(combat, changed, options, userId) {
-  if (!game.user.isGM) return;
+  if (!isActiveGM()) return;
   if (!changed.turn && !changed.round) return;
 
   if (changed.round) {
+    // A linked actor's afflictions live on the actor: advance them once, however many of its
+    // tokens are in the encounter.
+    const seenLinkedActorIds = new Set();
     for (const combatant of combat.combatants) {
       const token = canvas.tokens.get(combatant.tokenId);
       if (!token) continue;
+      if (token.document?.actorLink && token.actor) {
+        if (seenLinkedActorIds.has(token.actor.id)) continue;
+        seenLinkedActorIds.add(token.actor.id);
+      }
 
       await AfflictionService.updateOnsetTimers(token, combat);
       await AfflictionService.checkDurations(token, combat);
@@ -26,21 +34,21 @@ export async function onCombatUpdate(combat, changed, options, userId) {
 }
 
 export async function onPf2eStartTurn(combatant, _encounter, _userId) {
-  if (!game.user.isGM) return;
+  if (!isActiveGM()) return;
 
   // Check coating expiration for "start-next-turn" mode
   await checkCoatingExpiration(combatant, 'start-next-turn');
 }
 
 export async function onPf2eEndTurn(combatant, _encounter, _userId) {
-  if (!game.user.isGM) return;
+  if (!isActiveGM()) return;
 
   // Check coating expiration for "end-next-turn" mode
   await checkCoatingExpiration(combatant, 'end-next-turn');
 }
 
 export async function onDeleteCombat(_combat, _options, _userId) {
-  if (!game.user.isGM) return;
+  if (!isActiveGM()) return;
 
   // When combat ends, expire all turn-based coatings
   const allCoatings = WeaponCoatingStore.getAllCoatingsOnCanvas();

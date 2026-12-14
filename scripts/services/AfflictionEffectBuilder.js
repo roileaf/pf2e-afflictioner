@@ -5,6 +5,7 @@ import { getConditionPack, getConditionUuidFromEntry } from '../systemCompat.js'
 import { RecoveryRestrictionService } from './RecoveryRestrictionService.js';
 import { AfflictionDamageService } from './AfflictionDamageService.js';
 import { ToxicologistService } from './ToxicologistService.js';
+import { deleteActorItems } from '../utils.js';
 
 export class AfflictionEffectBuilder {
   static async createOrUpdateEffect(token, actor, affliction, stage) {
@@ -376,6 +377,10 @@ export class AfflictionEffectBuilder {
   static async applyPersistentDamage(actor, affliction, stage) {
     if (!stage.conditions) return;
 
+    // One new condition per damage type (a later entry replaces an earlier one, as the old
+    // remove-then-create loop did), created together in one request.
+    const persistentByType = new Map();
+
     for (const condition of stage.conditions) {
       if (condition.name !== 'persistent damage' && condition.name !== 'persistent-damage') continue;
 
@@ -396,8 +401,10 @@ export class AfflictionEffectBuilder {
         flags: { 'pf2e-afflictioner': { afflictionId: affliction.id, persistentDamage: true } }
       });
 
-      await actor.createEmbeddedDocuments('Item', [source]);
+      persistentByType.set(damageType, source);
     }
+
+    if (persistentByType.size) await actor.createEmbeddedDocuments('Item', [...persistentByType.values()]);
   }
 
   static async removePersistentDamage(actor, afflictionId, damageType = null) {
@@ -408,14 +415,16 @@ export class AfflictionEffectBuilder {
       (damageType === null || c.system?.persistent?.damageType === damageType)
     );
 
-    for (const condition of persistentConditions) {
-      await condition.delete();
-    }
+    await deleteActorItems(actor, persistentConditions);
   }
 
   static async applyPersistentConditions(actor, affliction, stage) {
     if (affliction.isAddiction) return;
     if (!stage.conditions) return;
+
+    // Collected and created in one request at the end.
+    const sources = [];
+    const queuedSlugs = new Set();
 
     for (const condition of stage.conditions) {
       if (!condition.duration && !PERSISTENT_CONDITIONS.includes(condition.name)) continue;
@@ -452,7 +461,7 @@ export class AfflictionEffectBuilder {
           }];
         }
 
-        await actor.createEmbeddedDocuments('Item', [{
+        sources.push({
           type: 'effect',
           name: `${affliction.name || 'Affliction'} - ${conditionItem.name || slug}`,
           img: conditionItem.img || DEFAULT_AFFLICTION_ICON,
@@ -472,7 +481,7 @@ export class AfflictionEffectBuilder {
               timedCondition: true
             }
           }
-        }]);
+        });
         continue;
       }
 
@@ -484,8 +493,13 @@ export class AfflictionEffectBuilder {
         foundry.utils.setProperty(source, 'system.value.value', condition.value);
       }
 
-      await actor.createEmbeddedDocuments('Item', [source]);
+      // Two entries for the same condition used to create it once and then see it as existing.
+      if (queuedSlugs.has(slug)) continue;
+      queuedSlugs.add(slug);
+      sources.push(source);
     }
+
+    if (sources.length) await actor.createEmbeddedDocuments('Item', sources);
   }
 
   static _buildConditionDurationConfig(duration) {

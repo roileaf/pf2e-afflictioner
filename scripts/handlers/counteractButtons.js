@@ -1,7 +1,7 @@
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import { AfflictionService } from '../services/AfflictionService.js';
 import { CounteractService } from '../services/CounteractService.js';
-import { shouldSkipAffliction } from '../utils.js';
+import { shouldSkipAffliction, watchChatMessage } from '../utils.js';
 import { getSystemFlags } from '../systemCompat.js';
 
 export function registerCounteractButtonHandlers(root) {
@@ -69,11 +69,10 @@ export function registerCounteractButtonHandlers(root) {
       const casterActor = caster.actor;
 
       let rollMessageId = null;
-      Hooks.once('createChatMessage', (message) => {
-        if (message.speaker?.actor === casterActor.id || message.actor?.id === casterActor.id) {
-          rollMessageId = message.id;
-        }
-      });
+      const stopWatchingRoll = watchChatMessage(
+        (message) => message.speaker?.actor === casterActor.id || message.actor?.id === casterActor.id,
+        (message) => { rollMessageId = message.id; }
+      );
 
       let roll;
       if (skill.startsWith('spellcasting:')) {
@@ -101,6 +100,7 @@ export function registerCounteractButtonHandlers(root) {
       }
 
       await new Promise(resolve => setTimeout(resolve, 100));
+      stopWatchingRoll();
       if (!rollMessageId) {
         rollMessageId = game.messages.contents[game.messages.contents.length - 1]?.id;
       }

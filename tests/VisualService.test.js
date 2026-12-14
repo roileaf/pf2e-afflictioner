@@ -83,6 +83,42 @@ describe('VisualService hook registration', () => {
     expect(refreshSpy).toHaveBeenCalledWith(token);
   });
 
+  test('only the active GM writes indicators when a GM is online', async () => {
+    const { VisualService } = await importVisualService();
+    const makeToken = () => ({
+      document: {
+        texture: { tint: '#ffffff' },
+        _source: { texture: { tint: '#ffffff' } },
+        isOwner: true,
+        getFlag: jest.fn(() => undefined),
+        update: jest.fn(async () => {}),
+      },
+    });
+    const previousUser = global.game.user;
+    const previousUsers = global.game.users;
+    try {
+      global.game.users = { activeGM: { id: 'gm-1' } };
+
+      global.game.user = { id: 'player-1', isGM: false };
+      const ownerToken = makeToken();
+      await VisualService.addIndicatorElement(ownerToken);
+      expect(ownerToken.document.update).not.toHaveBeenCalled();
+
+      global.game.user = { id: 'gm-2', isGM: true };
+      const otherGmToken = makeToken();
+      await VisualService.addIndicatorElement(otherGmToken);
+      expect(otherGmToken.document.update).not.toHaveBeenCalled();
+
+      global.game.user = { id: 'gm-1', isGM: true };
+      const activeGmToken = makeToken();
+      await VisualService.addIndicatorElement(activeGmToken);
+      expect(activeGmToken.document.update).toHaveBeenCalledTimes(1);
+    } finally {
+      global.game.user = previousUser;
+      global.game.users = previousUsers;
+    }
+  });
+
   test('controlToken refreshes the controlled token once', async () => {
     const { VisualService } = await importVisualService();
     const refreshSpy = jest.spyOn(VisualService, 'refreshTokenIndicator').mockImplementation(() => {});
@@ -110,10 +146,10 @@ describe('VisualService hook registration', () => {
     const token = { document };
 
     await VisualService.addIndicatorElement(token);
-    expect(document.update).toHaveBeenCalledWith({ 'texture.tint': '#ffdfdf' });
+    expect(document.update).toHaveBeenCalledWith(expect.objectContaining({ 'texture.tint': '#ffdfdf' }));
 
     await VisualService.removeIndicatorElement(token);
-    expect(document.update).toHaveBeenLastCalledWith({ 'texture.tint': null });
+    expect(document.update).toHaveBeenLastCalledWith(expect.objectContaining({ 'texture.tint': null }));
 
     document.texture.tint = '#123456';
     document._source.texture.tint = '#123456';

@@ -88,8 +88,10 @@ describe('SocketService immediate save modifier notices', () => {
 describe('SocketService reroll confirmation flags', () => {
   beforeEach(() => {
     game.user = { isGM: true };
+    let nextHookId = 1;
     global.Hooks = {
-      once: jest.fn(),
+      on: jest.fn(() => nextHookId++),
+      off: jest.fn(),
     };
   });
 
@@ -126,9 +128,18 @@ describe('SocketService reroll confirmation flags', () => {
 
     await SocketService.onPf2ePreReroll({ options: { messageId: oldMessage.id } });
 
-    expect(Hooks.once).toHaveBeenCalledWith('createChatMessage', expect.any(Function));
+    expect(Hooks.on).toHaveBeenCalledWith('createChatMessage', expect.any(Function));
+    const onCreate = Hooks.on.mock.calls[0][1];
+    const hookId = Hooks.on.mock.results[0].value;
 
-    await Hooks.once.mock.calls[0][1](newMessage);
+    // An unrelated message first must not use up the listener (Hooks.once did).
+    const unrelated = { speaker: { actor: 'someone-else' }, update: jest.fn() };
+    await onCreate(unrelated);
+    expect(unrelated.update).not.toHaveBeenCalled();
+    expect(Hooks.off).not.toHaveBeenCalled();
+
+    await onCreate(newMessage);
+    expect(Hooks.off).toHaveBeenCalledWith('createChatMessage', hookId);
 
     expect(newMessage.update).toHaveBeenCalledWith({
       'flags.pf2e-afflictioner': expect.objectContaining({

@@ -6,9 +6,12 @@ import { VishkanyaService } from '../services/VishkanyaService.js';
 import { AfflictionService } from '../services/AfflictionService.js';
 import { getSystemFlags } from '../systemCompat.js';
 import { MODULE_ID } from '../constants.js';
+import { rememberSkip, resolveOriginItem } from '../utils.js';
 
-const chatLayoutDiagnosticsLogged = new Set();
-const CHAT_LOG_RESET_STYLE_ID = `${MODULE_ID}-chat-log-padding-reset`;
+// Message ids whose cards were checked and need no injected button. Chat re-renders every card
+// often (scrolling, updates), and each check resolves the origin item, so remember the misses.
+const noCoatButtonMessages = new Set();
+const noItemAfflictionMessages = new Set();
 
 export function onRenderChatMessage(message, root) {
   if (!(root instanceof HTMLElement)) return;
@@ -33,225 +36,6 @@ export function onRenderChatMessage(message, root) {
   registerPoisonSprayHandler(root);
 
   injectCoatWeaponButton(message, root);
-  scheduleChatLayoutDiagnostics(message, root);
-}
-
-function scheduleChatLayoutDiagnostics(message, root) {
-  if (!root.querySelector('.pf2e-afflictioner-save-request, .pf2e-afflictioner-apply-weapon-poison, .pf2e-afflictioner-apply-item-affliction')) return;
-
-  const messageId = message?.id ?? root.dataset?.messageId ?? foundry.utils.randomID();
-  if (chatLayoutDiagnosticsLogged.has(messageId)) return;
-  chatLayoutDiagnosticsLogged.add(messageId);
-
-  globalThis.setTimeout?.(() => {
-    const chatLog = findChatLog(root);
-    const before = getChatLayoutSnapshot(root, chatLog);
-    ensureChatLogPaddingResetStyle(root);
-    resetChatLogPadding(chatLog);
-
-    globalThis.requestAnimationFrame?.(() => {
-      const after = getChatLayoutSnapshot(root, chatLog);
-      const hadPadding = before.chatLog?.computed?.paddingLeft !== '0px' || before.chatLog?.computed?.paddingInlineStart !== '0px';
-      const stillHasPadding = after.chatLog?.computed?.paddingLeft !== '0px' || after.chatLog?.computed?.paddingInlineStart !== '0px';
-
-      if (!hadPadding && !stillHasPadding) return;
-
-      console[stillHasPadding ? 'error' : 'warn']('PF2e Afflictioner | Chat layout diagnostics', {
-        messageId,
-        before,
-        after,
-        parentChain: getParentChain(root),
-        stylesheets: getAfflictionerStylesheetSnapshot(),
-        matchingPaddingRules: chatLog ? getMatchingPaddingRules(chatLog) : []
-      });
-    });
-  }, 0);
-}
-
-function findChatLog(root) {
-  let current = root;
-  while (current) {
-    if (isChatLogElement(current)) return current;
-    current = current.parentElement;
-  }
-
-  const rootNode = root.getRootNode?.();
-  const scopedQuery = rootNode?.querySelector?.bind(rootNode);
-  return scopedQuery?.('ol#chat-log, ul#chat-log, .chat-log, ol:has(> li.chat-message), ul:has(> li.chat-message), #chat-log') ??
-    document.querySelector('ol#chat-log, ul#chat-log, .chat-log, ol:has(> li.chat-message), ul:has(> li.chat-message), #chat-log');
-}
-
-function isChatLogElement(element) {
-  if (!element) return false;
-  if (element.id === 'chat-log' || element.classList?.contains('chat-log')) return true;
-  if (element.tagName !== 'OL' && element.tagName !== 'UL') return false;
-  return [...element.children].some(child => child.matches?.('li.chat-message'));
-}
-
-function ensureChatLogPaddingResetStyle(root) {
-  const rootNode = root.getRootNode?.();
-  const styleParent = typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot
-    ? rootNode
-    : document.head;
-  if (styleParent.querySelector?.(`#${CHAT_LOG_RESET_STYLE_ID}`)) return;
-
-  const style = document.createElement('style');
-  style.id = CHAT_LOG_RESET_STYLE_ID;
-  style.textContent = `
-ol#chat-log,
-ul#chat-log,
-#chat ol#chat-log,
-#chat ul#chat-log,
-#sidebar #chat-log,
-.chat-log,
-ol.chat-log,
-ul.chat-log,
-ol:has(> li.chat-message),
-ul:has(> li.chat-message),
-#chat-log {
-  padding-left: 0 !important;
-  padding-inline-start: 0 !important;
-}
-`;
-  styleParent.appendChild(style);
-}
-
-function resetChatLogPadding(chatLog) {
-  if (!chatLog) return;
-  chatLog.style.setProperty('padding-left', '0', 'important');
-  chatLog.style.setProperty('padding-inline-start', '0', 'important');
-}
-
-function describeElement(element) {
-  if (!element) return null;
-  const id = element.id ? `#${element.id}` : '';
-  const classes = typeof element.className === 'string' && element.className
-    ? `.${element.className.trim().replace(/\s+/g, '.')}`
-    : '';
-  return `${element.tagName.toLowerCase()}${id}${classes}`;
-}
-
-function getElementSnapshot(element) {
-  if (!element) return null;
-  const computed = getComputedStyle(element);
-  const rect = element.getBoundingClientRect();
-  return {
-    element: describeElement(element),
-    style: element.getAttribute('style') ?? '',
-    computed: {
-      padding: computed.padding,
-      paddingLeft: computed.paddingLeft,
-      paddingInlineStart: computed.paddingInlineStart,
-      width: computed.width,
-      maxWidth: computed.maxWidth,
-      boxSizing: computed.boxSizing,
-      marginLeft: computed.marginLeft,
-      overflowX: computed.overflowX
-    },
-    rect: {
-      left: Math.round(rect.left),
-      right: Math.round(rect.right),
-      width: Math.round(rect.width)
-    },
-    clientWidth: element.clientWidth,
-    scrollWidth: element.scrollWidth,
-    offsetWidth: element.offsetWidth
-  };
-}
-
-function getChatLayoutSnapshot(root, chatLog) {
-  const message = root.closest?.('.chat-message') ?? root;
-  return {
-    chatLog: getElementSnapshot(chatLog),
-    message: getElementSnapshot(message),
-    content: getElementSnapshot(root.querySelector?.('.message-content') ?? null),
-    card: getElementSnapshot(root.querySelector?.('.pf2e-afflictioner-save-request, .pf2e-afflictioner-apply-weapon-poison, .pf2e-afflictioner-apply-item-affliction') ?? null)
-  };
-}
-
-function getParentChain(root) {
-  const chain = [];
-  let current = root;
-  while (current && chain.length < 10) {
-    chain.push(getElementSnapshot(current));
-    current = current.parentElement;
-  }
-  return chain;
-}
-
-function getAfflictionerStylesheetSnapshot() {
-  return [...document.querySelectorAll('link[rel="stylesheet"], style')]
-    .filter(element => {
-      const id = element.id ?? '';
-      const href = element.href ?? '';
-      const text = element.tagName === 'STYLE' ? element.textContent ?? '' : '';
-      return id.includes(MODULE_ID) ||
-        href.includes(MODULE_ID) ||
-        href.includes('styles/chat.css') ||
-        text.includes('pf2e-afflictioner-save-request') ||
-        text.includes('pf2e-afflictioner-chat-log-padding-reset');
-    })
-    .map(element => ({
-      element: describeElement(element),
-      href: element.href ?? null,
-      disabled: !!element.disabled,
-      media: element.media?.mediaText ?? ''
-    }));
-}
-
-function getMatchingPaddingRules(element) {
-  const matches = [];
-
-  for (const sheet of [...document.styleSheets]) {
-    collectMatchingPaddingRules(sheet, element, matches);
-  }
-
-  return matches.slice(-30);
-}
-
-function collectMatchingPaddingRules(sheetOrRule, element, matches) {
-  let rules;
-  try {
-    rules = sheetOrRule.cssRules;
-  } catch {
-    return;
-  }
-  if (!rules) return;
-
-  for (const rule of [...rules]) {
-    if (rule.cssRules) {
-      collectMatchingPaddingRules(rule, element, matches);
-      continue;
-    }
-
-    if (!rule.selectorText || !rule.style) continue;
-    const hasPaddingDeclaration = rule.style.padding ||
-      rule.style.paddingLeft ||
-      rule.style.paddingInlineStart ||
-      rule.style.getPropertyValue('padding-left') ||
-      rule.style.getPropertyValue('padding-inline-start');
-    if (!hasPaddingDeclaration) continue;
-
-    const selectors = rule.selectorText.split(',').map(selector => selector.trim()).filter(Boolean);
-    const matchedSelector = selectors.find(selector => {
-      try {
-        return element.matches(selector);
-      } catch {
-        return false;
-      }
-    });
-    if (!matchedSelector) continue;
-
-    matches.push({
-      href: rule.parentStyleSheet?.href ?? 'inline',
-      selector: matchedSelector,
-      padding: rule.style.padding,
-      paddingLeft: rule.style.getPropertyValue('padding-left'),
-      paddingLeftPriority: rule.style.getPropertyPriority('padding-left'),
-      paddingInlineStart: rule.style.getPropertyValue('padding-inline-start'),
-      paddingInlineStartPriority: rule.style.getPropertyPriority('padding-inline-start')
-    });
-  }
 }
 
 function injectHazardAfflictionButton(message, root) {
@@ -413,24 +197,25 @@ async function injectCoatWeaponButton(message, root) {
 
   // Prevent double-injection on re-renders
   if (root.dataset.coatWeaponInjected === 'true') return;
+  if (noCoatButtonMessages.has(message.id)) return;
 
   const itemUuid = getSystemFlags(message)?.origin?.uuid;
-  if (!itemUuid) return;
+  if (!itemUuid) return rememberSkip(noCoatButtonMessages, message.id);
 
-  let item;
-  try {
-    item = await fromUuid(itemUuid);
-  } catch {
+  // Claim the root before awaiting so an overlapping render can't add a second button.
+  root.dataset.coatWeaponInjected = 'true';
+  const item = await resolveOriginItem(itemUuid);
+  if (!item) {
+    delete root.dataset.coatWeaponInjected;
     return;
   }
-  if (!item) return;
 
   const traits = item.system?.traits?.value || [];
   const isInjuryPoison = traits.includes('injury');
   const isEnvenom = VishkanyaService.isEnvenomItem(item);
   const isFieldVial = item.system?.slug === 'versatile-vial' && traits.includes('poison');
 
-  if (!isInjuryPoison && !isEnvenom && !isFieldVial) return;
+  if (!isInjuryPoison && !isEnvenom && !isFieldVial) return rememberSkip(noCoatButtonMessages, message.id);
 
   const speakerActorId = message.speaker?.actor;
   const speakerTokenId = message.speaker?.token;
@@ -503,7 +288,6 @@ async function injectCoatWeaponButton(message, root) {
     });
   }
 
-  root.dataset.coatWeaponInjected = 'true';
   container.appendChild(btn);
   if (injectBtn) container.appendChild(injectBtn);
 }
@@ -511,32 +295,30 @@ async function injectCoatWeaponButton(message, root) {
 async function injectItemCardAfflictionButton(message, root) {
   if (!game.user.isGM) return;
   if (root.dataset.itemAfflictionInjected === 'true') return;
+  if (noItemAfflictionMessages.has(message.id)) return;
 
   // Only item card messages
   if (!root.querySelector('.pf2e.item-card, .pf2e.chat-card.item-card')) return;
 
   const flags = getSystemFlags(message);
   const originUuid = flags?.origin?.uuid;
-  if (!originUuid) return;
+  if (!originUuid) return rememberSkip(noItemAfflictionMessages, message.id);
 
-  let item;
-  try {
-    item = await fromUuid(originUuid);
-  } catch {
+  root.dataset.itemAfflictionInjected = 'true';
+  const item = await resolveOriginItem(originUuid);
+  if (!item) {
+    delete root.dataset.itemAfflictionInjected;
     return;
   }
-  if (!item) return;
 
   const { AfflictionItemResolver } = await import('../services/AfflictionItemResolver.js');
   const { applyMessageAfflictionContext, shouldSkipPromptAffliction } = await import('../utils.js');
   const afflictionData = await AfflictionItemResolver.resolveFromItem(item);
-  if (!afflictionData || shouldSkipPromptAffliction(afflictionData)) return;
+  if (!afflictionData || shouldSkipPromptAffliction(afflictionData)) return rememberSkip(noItemAfflictionMessages, message.id);
   afflictionData.originActorUuid = item.parent?.uuid || flags.origin?.actor || null;
   afflictionData.originActorId = item.parent?.id || message.speaker?.actor || null;
   AfflictionService.applyOriginActorMetadata(afflictionData, item.parent);
   applyMessageAfflictionContext(afflictionData, message);
-
-  root.dataset.itemAfflictionInjected = 'true';
 
   const btn = document.createElement('button');
   btn.type = 'button';

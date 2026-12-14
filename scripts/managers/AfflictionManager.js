@@ -13,6 +13,7 @@ import * as ImmunityBypassRuleStore from '../stores/ImmunityBypassRuleStore.js';
 import { AddictionService } from '../services/AddictionService.js';
 import { FeatModifierService } from '../services/FeatModifierService.js';
 import { FeatsService } from '../services/FeatsService.js';
+import { MODULE_ID } from '../constants.js';
 export class AfflictionManager extends foundry.applications.api.HandlebarsApplicationMixin(
   foundry.applications.api.ApplicationV2
 ) {
@@ -120,24 +121,87 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
     this._activeTab = this.playerCoatingOnly ? 'coatings' : 'afflictions';
     AfflictionManager.currentInstance = this;
     this._setupAutoRefresh();
+    this._migrateLegacySaveTimestamps().catch(error => console.warn(`${MODULE_ID} | Save timestamp migration failed`, error));
+  }
+
+  // Every token move and every HP change in the world used to force a full re-render (which scans
+  // every token, actor and item). Only react to changes the window can show, and collect bursts
+  // (a combat turn fires several of these hooks at once) into one render.
+  static AUTO_REFRESH_DELAY_MS = 150;
+  static TOKEN_MOVEMENT_KEYS = new Set(['_id', 'x', 'y', 'elevation', 'rotation', 'sort', '_movementHistory', '_regions']);
+
+  static _changesTouchModuleFlags(changes) {
+    if (!changes || typeof changes !== 'object') return false;
+    if (changes.flags?.[MODULE_ID] !== undefined) return true;
+    return Object.keys(changes).some(key => key.startsWith(`flags.${MODULE_ID}`));
+  }
+
+  static autoRefreshRelevant(hook, changes) {
+    if (!changes || typeof changes !== 'object') return true;
+    if (hook === 'updateToken') {
+      return Object.keys(changes).some(key => {
+        if (this.TOKEN_MOVEMENT_KEYS.has(key)) return false;
+        // An unlinked token's actor delta (HP, conditions) only matters for our own flags.
+        if (key === 'delta') return this._changesTouchModuleFlags(changes.delta);
+        return true;
+      });
+    }
+    if (hook === 'updateActor') {
+      return this._changesTouchModuleFlags(changes) || 'name' in changes || 'img' in changes;
+    }
+    return true;
   }
 
   _setupAutoRefresh() {
-    this._combatHook = Hooks.on('updateCombat', () => {
-      this.render({ force: true });
+    this._combatHook = Hooks.on('updateCombat', () => this._scheduleAutoRefresh());
+
+    this._tokenUpdateHook = Hooks.on('updateToken', (_token, changes) => {
+      if (this.constructor.autoRefreshRelevant('updateToken', changes)) this._scheduleAutoRefresh();
     });
 
-    this._tokenUpdateHook = Hooks.on('updateToken', () => {
-      this.render({ force: true });
-    });
+    this._worldTimeHook = Hooks.on('updateWorldTime', () => this._scheduleAutoRefresh());
 
-    this._worldTimeHook = Hooks.on('updateWorldTime', (_worldTime, _delta) => {
-      this.render({ force: true });
+    this._actorUpdateHook = Hooks.on('updateActor', (_actor, changes) => {
+      if (this.constructor.autoRefreshRelevant('updateActor', changes)) this._scheduleAutoRefresh();
     });
+  }
 
-    this._actorUpdateHook = Hooks.on('updateActor', () => {
+  // Out-of-combat afflictions saved before nextSaveTimestamp existed (or with a real-time ms value)
+  // get a world-time one. This used to run inside _prepareContext, so its flag writes re-triggered
+  // the render that made them; now it runs once when the window opens. A zero-length stage is left
+  // alone: it would write 0 again and look unmigrated forever.
+  async _migrateLegacySaveTimestamps() {
+    if (this.playerCoatingOnly || game.combat) return;
+    const tokenLayer = globalThis.canvas?.tokens;
+    const tokens = this.filterTokenId
+      ? [tokenLayer?.get(this.filterTokenId)].filter(t => t)
+      : (tokenLayer?.placeables ?? []);
+    for (const token of tokens) {
+      for (const [id, affliction] of Object.entries(AfflictionStore.getAfflictions(token))) {
+        if (affliction.isAddiction && !AddictionService.isEnabled()) continue;
+        if (affliction.inOnset) continue;
+        const needsMigration = !affliction.nextSaveTimestamp || affliction.nextSaveTimestamp > 1000000000000;
+        if (!needsMigration) continue;
+        const currentStage = this.constructor._getCurrentStageData(affliction);
+        if (!currentStage?.duration) continue;
+        const durationSeconds = AfflictionParser.durationToSeconds(AfflictionParser.getStageDuration(affliction, currentStage));
+        const nextSaveTimestamp = game.time.worldTime + durationSeconds;
+        if (!(durationSeconds > 0) || !(nextSaveTimestamp > 0)) continue;
+        try {
+          await AfflictionStore.updateAffliction(token, id, { nextSaveTimestamp });
+        } catch (error) {
+          console.warn(`${MODULE_ID} | Save timestamp migration failed`, error);
+        }
+      }
+    }
+  }
+
+  _scheduleAutoRefresh() {
+    clearTimeout(this._autoRefreshTimer);
+    this._autoRefreshTimer = setTimeout(() => {
+      this._autoRefreshTimer = null;
       this.render({ force: true });
-    });
+    }, this.constructor.AUTO_REFRESH_DELAY_MS);
   }
 
   _onRender(context, options) {
@@ -334,6 +398,8 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
   }
 
   async close(options = {}) {
+    clearTimeout(this._autoRefreshTimer);
+    this._autoRefreshTimer = null;
     if (this._combatHook) {
       Hooks.off('updateCombat', this._combatHook);
     }
@@ -358,8 +424,7 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
     return actors.some(actor => FeatsService.hasFeat(actor, 'virulent-strike'));
   }
 
-  _enrichAfflictions(afflictions, actor = null) {
-    const virulentStrikeAvailable = this.constructor._isVirulentStrikeAvailable();
+  _enrichAfflictions(afflictions, actor = null, virulentStrikeAvailable = this.constructor._isVirulentStrikeAvailable()) {
     return Object.values(afflictions).map(aff => {
       const specialSaveOptions = FeatModifierService.getSpecialSaveOptions(actor, aff, { virulentStrikeAvailable });
       const stageNumber = this.constructor._getStageNumber(aff);
@@ -408,30 +473,14 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
       : canvas.tokens.placeables)
       : [];
 
-    const combat = game.combat;
+    // Scans every item of every world actor: do it once per render, not once per afflicted token.
+    let virulentStrikeAvailable;
+    const enrich = (afflictions, actor) => {
+      virulentStrikeAvailable ??= this.constructor._isVirulentStrikeAvailable();
+      return this._enrichAfflictions(afflictions, actor, virulentStrikeAvailable);
+    };
 
     for (const token of tokensToCheck) {
-      const afflictions = AfflictionStore.getAfflictions(token);
-
-      for (const [id, affliction] of Object.entries(afflictions)) {
-        if (affliction.isAddiction && !AddictionService.isEnabled()) continue;
-        if (!combat && !affliction.inOnset) {
-          const needsMigration = !affliction.nextSaveTimestamp || affliction.nextSaveTimestamp > 1000000000000;
-
-          if (needsMigration) {
-            const currentStage = this.constructor._getCurrentStageData(affliction);
-            if (currentStage?.duration) {
-              const durationSeconds = AfflictionParser.durationToSeconds(AfflictionParser.getStageDuration(affliction, currentStage));
-              const nextSaveTimestamp = game.time.worldTime + durationSeconds;
-
-              await AfflictionStore.updateAffliction(token, id, {
-                nextSaveTimestamp: nextSaveTimestamp
-              });
-            }
-          }
-        }
-      }
-
       const updatedAfflictions = AfflictionStore.getAfflictions(token);
       if (Object.keys(updatedAfflictions).length > 0) {
         const actorId = (token.document.actorLink && token.actor) ? token.actor.id : null;
@@ -442,7 +491,7 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
           actorId,
           name: token.name,
           img: token.document.texture.src,
-          afflictions: this._enrichAfflictions(updatedAfflictions, token.actor)
+          afflictions: enrich(updatedAfflictions, token.actor)
         });
       }
     }
@@ -464,7 +513,7 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
           actorId: actor.id,
           name: actor.name,
           img: actor.img,
-          afflictions: this._enrichAfflictions(afflictions, actor)
+          afflictions: enrich(afflictions, actor)
         });
       }
     }
@@ -1382,8 +1431,8 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
   }
 
   static async _resolveAfflictionKeyTags(entries) {
-    const tags = [];
-    for (const entry of entries || []) {
+    // Lookups run in parallel (compendium loads otherwise queue up one after another).
+    return Promise.all((entries || []).map(async (entry) => {
       const key = entry.key || entry;
       const uuid = entry.uuid || key;
       let name = entry.name || key;
@@ -1399,9 +1448,8 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
         } catch { /* keep stored label */ }
       }
 
-      tags.push({ key, uuid, name, canOpen });
-    }
-    return tags;
+      return { key, uuid, name, canOpen };
+    }));
   }
 
   static _collectAfflictionKeyTags(panel) {

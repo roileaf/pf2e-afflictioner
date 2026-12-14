@@ -14,6 +14,7 @@ import { VisionerIntegrationService } from './VisionerIntegrationService.js';
 import { AddictionService } from './AddictionService.js';
 import { ToxicologistService } from './ToxicologistService.js';
 import { FeatModifierService } from './FeatModifierService.js';
+import { deleteActorItems } from '../utils.js';
 
 export class AfflictionService {
   static async promptInitialSave(token, afflictionData, actor = null) {
@@ -1076,9 +1077,7 @@ export class AfflictionService {
             e.flags['pf2e-afflictioner']?.afflictionId === affliction.id
           );
 
-          for (const effect of effects) {
-            await effect.delete();
-          }
+          await deleteActorItems(actor, effects);
         } catch (error) {
           console.error('PF2e Afflictioner | Error removing effect by flag search:', error);
         }
@@ -1097,21 +1096,26 @@ export class AfflictionService {
     }
 
     if (oldStageData && oldStageData.autoEffects && Array.isArray(oldStageData.autoEffects)) {
+      // Gather matches for every auto-effect, then delete them all in one request.
+      const autoEffects = new Set();
       for (const effectData of oldStageData.autoEffects) {
         try {
-          const autoEffects = actor.itemTypes.effect.filter(e =>
-            e.flags?.['pf2e-afflictioner']?.autoAppliedEffect === true &&
-            e.flags?.['pf2e-afflictioner']?.afflictionId === affliction.id &&
-            (e.flags?.['pf2e-afflictioner']?.stageNumber === affliction.currentStage ||
-              e.name === effectData.name)
-          );
-
-          for (const effect of autoEffects) {
-            await effect.delete();
+          for (const effect of actor.itemTypes.effect) {
+            if (
+              effect.flags?.['pf2e-afflictioner']?.autoAppliedEffect === true &&
+              effect.flags?.['pf2e-afflictioner']?.afflictionId === affliction.id &&
+              (effect.flags?.['pf2e-afflictioner']?.stageNumber === affliction.currentStage ||
+                effect.name === effectData.name)
+            ) autoEffects.add(effect);
           }
         } catch (error) {
-          console.error('PF2e Afflictioner | Error removing auto-effect:', error);
+          console.error('PF2e Afflictioner | Error finding auto-effect:', error);
         }
+      }
+      try {
+        await deleteActorItems(actor, [...autoEffects]);
+      } catch (error) {
+        console.error('PF2e Afflictioner | Error removing auto-effect:', error);
       }
     }
 

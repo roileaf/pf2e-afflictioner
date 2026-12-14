@@ -70,9 +70,20 @@ Hooks.once('ready', async () => {
   game.afflictioner = game.afflictioner || {};
   game.afflictioner.storyframeService = new StoryframeIntegrationService();
 
+  // Skip a tick while the previous poll is still awaiting: an overlapping poll would handle the
+  // same roll result twice (requests are deleted only after handleRollResult resolves).
+  let storyframePollInFlight = false;
   setInterval(async () => {
-    if (StoryframeIntegrationService.isAvailable()) {
-      await game.afflictioner.storyframeService.pollResults();
+    const service = game.afflictioner.storyframeService;
+    if (storyframePollInFlight || !service?.pendingRequests?.size) return;
+    if (!StoryframeIntegrationService.isAvailable()) return;
+    storyframePollInFlight = true;
+    try {
+      await service.pollResults();
+    } catch (error) {
+      console.error('PF2e Afflictioner | Storyframe poll failed:', error);
+    } finally {
+      storyframePollInFlight = false;
     }
   }, 2000);
 
