@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.8] - 2026-12-14
+
+### Performance
+
+- **The Affliction Manager no longer redraws on every token move.** It redraws, at most once per burst, only when an affliction, a tracked token or the combat it follows changes. It also no longer writes to tokens while drawing.
+- **Fewer writes per round.** Timers advance all of a token's afflictions with one update, an update that changes nothing writes nothing, and several items on one actor are removed in one request.
+- **One GM does the work.** With two GMs in a game, afflictions were added and timers advanced twice; only the active GM does it now. A linked actor with several tokens also advances once per round.
+- **Lighter chat cards and token tools.** Leftover layout checks on every chat card are gone, a card looks up its origin item once, selecting several tokens updates the token tool in place once, and a cancelled save no longer leaves a chat listener behind.
+
 ## [3.7.7] - 2026-11-15
 
 ### Fixed
