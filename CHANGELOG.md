@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.9] - 2026-12-15
+
+### Added
+
+- **Variable onset** ([#34](https://github.com/roileaf/pf2e-afflictioner/issues/34)). The affliction editor's onset accepts a dice formula such as `1d6+6` as well as a fixed number. A dice onset is rolled each time a creature is exposed, the roll is whispered to the GM, and the rolled length is shown while the creature is in onset.
+
+### Fixed
+
+- **Dice onsets read from item text (e.g. Malaria's 1d6+6 days) no longer end immediately.** They counted as zero time before.
+- Removing a dice onset in the editor no longer adds a new one instead, and the conflict dialog tells apart onsets with different formulas.
+
 ## [3.7.8] - 2026-12-14
 
 ### Performance
