@@ -166,19 +166,21 @@ export async function onCreateChatMessage(message, options, userId) {
 
   const afflictionId = foundry.utils.randomID();
   const combat = game.combat;
+  const onsetRoll = await AfflictionParser.resolveOnsetDuration(afflictionData.onset, afflictionData.name);
 
   const affliction = {
     id: afflictionId,
     ...afflictionData,
     currentStage: 0,
     inOnset: !!afflictionData.onset,
-    onsetRemaining: AfflictionParser.durationToSeconds(afflictionData.onset),
+    onsetRemaining: onsetRoll.seconds,
+    onsetResolvedDuration: onsetRoll.resolved,
     nextSaveRound: combat ? combat.round : null,
     nextSaveInitiative: combat ? combat.combatant?.initiative : null,
     applicationInitiative: combat?.combatant?.initiative ?? null,
     stageStartRound: combat ? combat.round : null,
     durationElapsed: 0,
-    nextSaveTimestamp: !combat ? game.time.worldTime + AfflictionParser.durationToSeconds(afflictionData.onset || afflictionData.stages?.[0]?.duration) : null,
+    nextSaveTimestamp: !combat ? game.time.worldTime + (afflictionData.onset ? onsetRoll.seconds : AfflictionParser.durationToSeconds(afflictionData.stages?.[0]?.duration)) : null,
     treatmentBonus: 0,
     treatedThisStage: false,
     addedTimestamp: Date.now(),

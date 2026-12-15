@@ -898,6 +898,47 @@ export class AfflictionParser {
       : stage.duration;
   }
 
+  // Handles "XdY", "XdY+Z" and "XdY-Z" when Foundry's Roll is unavailable or fails.
+  static _rollFormulaFallback(formula) {
+    const match = String(formula).replace(/\s+/g, '').match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+    if (!match) return 1;
+    const numDice = Number(match[1]);
+    const dieSize = Number(match[2]);
+    let total = Number(match[3] ?? 0);
+    for (let i = 0; i < numDice; i++) {
+      total += Math.floor(Math.random() * dieSize) + 1;
+    }
+    return Math.max(1, total);
+  }
+
+  // Editor input: "3" -> fixed, "1d6+6" -> dice formula. Returns null when blank, zero or unparseable.
+  static parseDurationInput(rawValue, unit = 'round') {
+    const text = String(rawValue ?? '').replace(/\s+/g, '');
+    if (!text) return null;
+    if (/^\d+$/.test(text)) {
+      const value = parseInt(text, 10);
+      return value > 0 ? { value, unit, isDice: false } : null;
+    }
+    if (/^\d+d\d+([+-]\d+)?$/i.test(text)) {
+      return { formula: text.toLowerCase(), value: null, unit, isDice: true };
+    }
+    return null;
+  }
+
+  static formatDurationLabel(duration) {
+    if (!duration) return '';
+    const amount = duration.isDice && duration.formula ? duration.formula : duration.value;
+    return `${amount} ${duration.unit}(s)`;
+  }
+
+  // Rolls a dice onset once per exposure; the definition keeps its formula.
+  static async resolveOnsetDuration(onset, afflictionName = 'Affliction') {
+    if (!onset) return { seconds: 0, resolved: null };
+    const copy = { ...onset };
+    const seconds = await this.resolveStageDuration(copy, `${afflictionName} Onset`);
+    return { seconds, resolved: copy.value > 0 ? { value: copy.value, unit: copy.unit } : null };
+  }
+
   static async resolveStageDuration(duration, stageName = 'Stage') {
     if (!duration) return 0;
 
@@ -915,11 +956,7 @@ export class AfflictionParser {
       console.warn('PF2e Afflictioner | Roll.evaluate failed, using fallback:', e);
     }
     if (!total || total < 1) {
-      const [numDice, dieSize] = formula.split('d').map(Number);
-      total = 0;
-      for (let i = 0; i < numDice; i++) {
-        total += Math.floor(Math.random() * dieSize) + 1;
-      }
+      total = this._rollFormulaFallback(formula);
     }
 
     ChatMessage.create({

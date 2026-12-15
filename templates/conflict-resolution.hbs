@@ -133,14 +133,14 @@
                     <td><strong>{{localize "PF2E_AFFLICTIONER.CONFLICT.ONSET"}}</strong></td>
                     <td>
                       {{#if currentConflict.comparison.basic.onset.current}}
-                        {{currentConflict.comparison.basic.onset.current.value}} {{currentConflict.comparison.basic.onset.current.unit}}(s)
+                        {{#if currentConflict.comparison.basic.onset.current.isDice}}{{currentConflict.comparison.basic.onset.current.formula}}{{else}}{{currentConflict.comparison.basic.onset.current.value}}{{/if}} {{currentConflict.comparison.basic.onset.current.unit}}(s)
                       {{else}}
                         {{localize "PF2E_AFFLICTIONER.CONFLICT.NONE"}}
                       {{/if}}
                     </td>
                     <td>
                       {{#if currentConflict.comparison.basic.onset.incoming}}
-                        {{currentConflict.comparison.basic.onset.incoming.value}} {{currentConflict.comparison.basic.onset.incoming.unit}}(s)
+                        {{#if currentConflict.comparison.basic.onset.incoming.isDice}}{{currentConflict.comparison.basic.onset.incoming.formula}}{{else}}{{currentConflict.comparison.basic.onset.incoming.value}}{{/if}} {{currentConflict.comparison.basic.onset.incoming.unit}}(s)
                       {{else}}
                         {{localize "PF2E_AFFLICTIONER.CONFLICT.NONE"}}
                       {{/if}}

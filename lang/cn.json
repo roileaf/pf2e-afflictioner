@@ -180,6 +180,8 @@
       "CANNOT_REMOVE_LAST_STAGE": "无法移除最后一个阶段。苦难必须至少具有一个阶段。",
       "ONSET_REMOVED": "潜伏期已移除",
       "ONSET_ADDED": "潜伏期已添加",
+      "ONSET_VALUE_TOOLTIP": "固定数值（如 1）或骰子公式（如 1d6+6）。骰子潜伏期在每次接触时投掷。",
+      "ONSET_INVALID": "潜伏期“{value}”不是数字或类似 1d6+6 的骰子公式；潜伏期未更改。",
       "MAX_DURATION_REMOVED": "最大持续时间已移除（苦难现在变为无限期）",
       "MAX_DURATION_ADDED": "最大持续时间已添加",
       "VALIDATION_FAILED": "验证失败：{errors}",

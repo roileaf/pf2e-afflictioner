@@ -59,7 +59,7 @@ export class EditedAfflictionsManager extends foundry.applications.api.Handlebar
         type: edit.type || 'affliction',
         dc: edit.dc || 15,
         saveType: edit.saveType || 'fortitude',
-        onset: edit.onset ? `${edit.onset.value} ${edit.onset.unit}(s)` : 'None',
+        onset: edit.onset ? `${edit.onset.isDice && edit.onset.formula ? edit.onset.formula : edit.onset.value} ${edit.onset.unit}(s)` : 'None',
         stageCount: edit.stages?.length || 0,
         editedAt: edit.editedAt ? new Date(edit.editedAt).toLocaleDateString() : 'Unknown',
         sourceItemUuid: edit.sourceItemUuid || null,

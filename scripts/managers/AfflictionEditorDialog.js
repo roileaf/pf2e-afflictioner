@@ -2,6 +2,7 @@ import * as AfflictionDefinitionStore from '../stores/AfflictionDefinitionStore.
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import { AfflictionEditorService } from '../services/AfflictionEditorService.js';
 import { AfflictionService } from '../services/AfflictionService.js';
+import { AfflictionParser } from '../services/AfflictionParser.js';
 import { StageEditorDialog } from './StageEditorDialog.js';
 import { DEFAULT_AFFLICTION_ICON, VALUELESS_CONDITIONS } from '../constants.js';
 
@@ -162,7 +163,7 @@ export class AfflictionEditorDialog extends foundry.applications.api.HandlebarsA
   static async toggleOnset(_event, _button) {
     const dialog = this;
 
-    if (dialog.editedData.onset && dialog.editedData.onset.value > 0) {
+    if (dialog.editedData.onset && (dialog.editedData.onset.value > 0 || dialog.editedData.onset.isDice)) {
       dialog.editedData.onset = null;
       dialog.editedData.onsetEffectInterval = null;
       dialog.editedData.onsetDamage = [];
@@ -338,14 +339,15 @@ export class AfflictionEditorDialog extends foundry.applications.api.HandlebarsA
     dialog.editedData.isVirulent = formData.isVirulent === true || formData.isVirulent === 'true';
 
     if (formData['onset.value'] !== undefined || formData.onset) {
-      const onsetValue = parseInt(formData['onset.value'] || formData.onset?.value);
+      const rawOnset = formData['onset.value'] ?? formData.onset?.value;
       const onsetUnit = formData['onset.unit'] || formData.onset?.unit || 'round';
+      const parsedOnset = AfflictionParser.parseDurationInput(rawOnset, onsetUnit);
 
-      if (onsetValue > 0) {
-        dialog.editedData.onset = {
-          value: onsetValue,
-          unit: onsetUnit
-        };
+      if (parsedOnset) {
+        dialog.editedData.onset = parsedOnset;
+      } else if (String(rawOnset ?? '').trim() && !/^\s*0+\s*$/.test(String(rawOnset))) {
+        // Keep the previous onset instead of silently dropping it on a typo.
+        ui.notifications.warn(game.i18n.format('PF2E_AFFLICTIONER.EDITOR.ONSET_INVALID', { value: rawOnset }));
       } else {
         dialog.editedData.onset = null;
       }

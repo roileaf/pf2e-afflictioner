@@ -306,12 +306,15 @@ export class AfflictionService {
       stageAdvancement = 1;
     }
 
+    const onsetRoll = await AfflictionParser.resolveOnsetDuration(affliction.onset, affliction.name);
+
     const updates = {
       successStageLimit: successStageLimit ? 1 : null,
       currentStage: startingStage,
       needsInitialSave: false,
       inOnset: !!affliction.onset,
-      onsetRemaining: AfflictionParser.durationToSeconds(affliction.onset),
+      onsetRemaining: onsetRoll.seconds,
+      onsetResolvedDuration: onsetRoll.resolved,
       stageAdvancement: stageAdvancement,
       nextSaveRound: combat ? combat.round : null,
       nextSaveInitiative: (combat && token) ? combat.combatants.find(c => c.tokenId === token.id)?.initiative : null,
@@ -346,7 +349,7 @@ export class AfflictionService {
         await AfflictionStore.updateAffliction(token, affliction.id, updates);
         const updatedAffliction = AfflictionStore.getAffliction(token, affliction.id);
         await AfflictionEffectBuilder.createOrUpdateEffect(token, actor, updatedAffliction, {
-          effects: '', rawText: 'Onset', duration: affliction.onset
+          effects: '', rawText: 'Onset', duration: onsetRoll.resolved ?? affliction.onset
         });
       } else if (actor) {
         await AfflictionStore.updateAfflictionForActor(actor, affliction.id, updates);

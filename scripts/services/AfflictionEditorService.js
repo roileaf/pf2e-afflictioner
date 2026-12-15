@@ -48,7 +48,11 @@ export class AfflictionEditorService {
     }
 
     if (editedData.onset) {
-      if (!Number.isInteger(editedData.onset.value) || editedData.onset.value < 0) {
+      if (editedData.onset.isDice) {
+        if (!/^\d+d\d+([+-]\d+)?$/i.test(String(editedData.onset.formula ?? ''))) {
+          errors.push('Onset formula must look like 1d6 or 1d6+6');
+        }
+      } else if (!Number.isInteger(editedData.onset.value) || editedData.onset.value < 0) {
         errors.push('Onset value must be a non-negative integer');
       }
 

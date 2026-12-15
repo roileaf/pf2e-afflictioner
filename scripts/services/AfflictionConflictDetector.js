@@ -164,7 +164,9 @@ export class AfflictionConflictDetector {
   static isOnsetEqual(onset1, onset2) {
     if (!onset1 && !onset2) return true;
     if (!onset1 || !onset2) return false;
-    return onset1.value === onset2.value && onset1.unit === onset2.unit;
+    if (onset1.unit !== onset2.unit) return false;
+    if (onset1.isDice || onset2.isDice) return !!onset1.isDice === !!onset2.isDice && onset1.formula === onset2.formula;
+    return onset1.value === onset2.value;
   }
 
   static isDurationEqual(dur1, dur2) {

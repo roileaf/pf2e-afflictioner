@@ -201,6 +201,8 @@
       "CANNOT_REMOVE_LAST_STAGE": "Cannot remove the last stage. Afflictions must have at least one stage.",
       "ONSET_REMOVED": "Onset removed",
       "ONSET_ADDED": "Onset added",
+      "ONSET_VALUE_TOOLTIP": "A fixed number (e.g. 1) or a dice formula (e.g. 1d6+6). Dice onsets are rolled each time a creature is exposed.",
+      "ONSET_INVALID": "Onset \"{value}\" is not a number or dice formula like 1d6+6; onset left unchanged.",
       "ONSET_EFFECT_INTERVAL": "Onset Effect Interval",
       "ONSET_EFFECT_INTERVAL_TOOLTIP": "Applies onset effects (damage, conditions, weakness) on a recurring timer during the onset period, without triggering a saving throw.",
       "NO_ONSET_EFFECT_INTERVAL": "No onset effect interval",

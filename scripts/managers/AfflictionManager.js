@@ -685,7 +685,7 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
     const lines = [];
     lines.push(i.format('PF2E_AFFLICTIONER.WEAPON_COATING.TOOLTIP_DC', { dc: aff.dc }));
     if (aff.isVirulent) lines.push(i.localize('PF2E_AFFLICTIONER.WEAPON_COATING.TOOLTIP_VIRULENT'));
-    if (aff.onset) lines.push(i.format('PF2E_AFFLICTIONER.WEAPON_COATING.TOOLTIP_ONSET', { value: aff.onset.value, unit: aff.onset.unit }));
+    if (aff.onset) lines.push(i.format('PF2E_AFFLICTIONER.WEAPON_COATING.TOOLTIP_ONSET', { value: aff.onset.isDice && aff.onset.formula ? aff.onset.formula : aff.onset.value, unit: aff.onset.unit }));
     if (aff.maxDuration) lines.push(i.format('PF2E_AFFLICTIONER.WEAPON_COATING.TOOLTIP_MAX_DURATION', { value: aff.maxDuration.value, unit: aff.maxDuration.unit }));
     if (aff.stages?.length) {
       for (const stage of aff.stages) {
@@ -734,7 +734,8 @@ export class AfflictionManager extends foundry.applications.api.HandlebarsApplic
 
     if (affliction.inOnset) {
       if (affliction.onset) {
-        return `Onset: ${affliction.onset.value} ${affliction.onset.unit}(s) - No effects yet`;
+        const onset = affliction.onsetResolvedDuration ?? affliction.onset;
+        return `Onset: ${AfflictionParser.formatDurationLabel(onset)} - No effects yet`;
       }
       return 'Onset period - No effects yet';
     }
