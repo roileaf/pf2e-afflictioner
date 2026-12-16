@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.10] - 2026-12-16
+
+### Fixed
+
+- **Stage changes for actors with no token on the scene**: Raising or lowering a stage in the Affliction Manager, or a save that changes the stage, now updates the actor even when none of its tokens is on the current scene. Before, only the stored stage changed and the actor kept the old stage's effect and conditions. Recovering fully now also removes the affliction's effect from the actor.
+
 ## [3.7.9] - 2026-12-15
 
 ### Added

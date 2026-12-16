@@ -530,8 +530,8 @@ export class AfflictionChatService {
     });
   }
 
-  static async promptDeathConfirmation(token, affliction) {
-    const actor = token?.actor;
+  static async promptDeathConfirmation(token, affliction, fallbackActor = null) {
+    const actor = token?.actor || fallbackActor;
 
     const content = `
       <div class="pf2e-afflictioner-save-request" style="border-color: #4a0000;">

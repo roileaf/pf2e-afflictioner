@@ -577,6 +577,7 @@ export class AfflictionService {
         await VisualService.removeAfflictionIndicator(token);
       } else if (actor) {
         await AfflictionStore.removeAfflictionForActor(actor, affliction.id);
+        await this.removeStageEffects(null, affliction, oldStageData, null, actor);
       }
 
       ui.notifications.info(game.i18n.format('PF2E_AFFLICTIONER.NOTIFICATIONS.RECOVERED', {
@@ -667,18 +668,18 @@ export class AfflictionService {
       ? AfflictionStore.getAffliction(token, affliction.id)
       : AfflictionStore.getAfflictionForActor(actor, affliction.id);
 
-    if (token) {
-      await this.removeStageEffects(token, updatedAffliction, oldStageData, newStageData);
+    // Without a token (actor not on the scene) the effect item and conditions
+    // still live on the actor, so rebuild them there.
+    if (token || actor) {
+      await this.removeStageEffects(token, updatedAffliction, oldStageData, newStageData, actor);
 
       if (newStageData) {
-        await this.applyStageEffects(token, updatedAffliction, newStageData);
+        await this.applyStageEffects(token, updatedAffliction, newStageData, actor);
 
         if (newStageData.damage && newStageData.damage.length > 0) {
           await this.promptDamage(token, updatedAffliction, actor);
         }
       }
-    } else if (actor && newStageData?.damage?.length > 0) {
-      await this.promptDamage(null, updatedAffliction, actor);
     }
 
     if (showVirulentMessage) {
@@ -702,8 +703,8 @@ export class AfflictionService {
     await AfflictionChatService.postStageChange(token, affliction, oldStage, finalStage, { fastRecovery: fastRecoveryApplied });
   }
 
-  static async applyStageEffects(token, affliction, stage) {
-    const actor = token?.actor;
+  static async applyStageEffects(token, affliction, stage, fallbackActor = null) {
+    const actor = token?.actor || fallbackActor;
     if (!actor || !stage) return;
     if (affliction.isAddiction) return AddictionService.syncEffect(token, actor, affliction);
     stage = AfflictionParser.normalizeStageVisibility(stage);
@@ -728,7 +729,7 @@ export class AfflictionService {
 
     if (stage.isDead) {
       await AfflictionEffectBuilder.createOrUpdateEffect(token, actor, affliction, stage);
-      await AfflictionChatService.promptDeathConfirmation(token, affliction);
+      await AfflictionChatService.promptDeathConfirmation(token, affliction, actor);
       return;
     }
 
@@ -761,10 +762,14 @@ export class AfflictionService {
       }
     }
 
-    const effectUuid = token ? await AfflictionEffectBuilder.createOrUpdateEffect(token, actor, affliction, stage) : null;
+    const effectUuid = await AfflictionEffectBuilder.createOrUpdateEffect(token ?? null, actor, affliction, stage);
     if (effectUuid && !affliction.appliedEffectUuid) {
       if (token) {
         await AfflictionStore.updateAffliction(token, affliction.id, {
+          appliedEffectUuid: effectUuid
+        });
+      } else {
+        await AfflictionStore.updateAfflictionForActor(actor, affliction.id, {
           appliedEffectUuid: effectUuid
         });
       }
@@ -1053,8 +1058,8 @@ export class AfflictionService {
     }));
   }
 
-  static async removeStageEffects(token, affliction, oldStageData = null, newStageData = null) {
-    const actor = token?.actor;
+  static async removeStageEffects(token, affliction, oldStageData = null, newStageData = null, fallbackActor = null) {
+    const actor = token?.actor || fallbackActor;
     if (!actor) return;
 
     await VisionerIntegrationService.removeStageVisibility(token, affliction);
