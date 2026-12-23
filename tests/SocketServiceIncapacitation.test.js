@@ -118,6 +118,7 @@ describe('SocketService reroll confirmation flags', () => {
     };
     const newMessage = {
       speaker: { actor: 'actor-1' },
+      flags: { pf2e: { context: { isReroll: true } } },
       update: jest.fn(),
     };
 
@@ -151,5 +152,29 @@ describe('SocketService reroll confirmation flags', () => {
         dc: 27,
       }),
     });
+  });
+
+  // PF2e calls its reroll hooks only on the client that rerolls.
+  test('a player rerolling their own save keeps it waiting for the GM', async () => {
+    game.user = { isGM: false };
+    const save = (id, total, flags) => ({ id, speaker: { actor: 'actor-1' }, rolls: [{ total, formula: '1d20 + 9' }], flags });
+    const pending = { needsConfirmation: true, tokenId: 'token-1', actorId: 'actor-1', afflictionId: 'affliction-1', saveType: 'initial', dc: 20 };
+    game.messages = {
+      get: jest.fn(() => null),
+      // An earlier roll came to the same total.
+      contents: [save('earlier', 15, {}), save('save', 15, { 'pf2e-afflictioner': pending })],
+    };
+
+    await SocketService.onPf2ePreReroll({ total: 15, formula: '1d20 + 9', options: {} });
+
+    const onCreate = Hooks.on.mock.calls[0]?.[1];
+    expect(onCreate).toBeDefined();
+    const other = { speaker: { actor: 'actor-1' }, flags: {}, update: jest.fn() };
+    await onCreate(other);
+    expect(other.update).not.toHaveBeenCalled();
+
+    const rerolled = { speaker: { actor: 'actor-1' }, flags: { pf2e: { context: { isReroll: true } } }, update: jest.fn() };
+    await onCreate(rerolled);
+    expect(rerolled.update).toHaveBeenCalledWith({ 'flags.pf2e-afflictioner': pending });
   });
 });

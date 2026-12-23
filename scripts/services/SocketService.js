@@ -671,16 +671,17 @@ export class SocketService {
     }
   }
 
+  /** PF2e calls this only on the client that rerolls, so a player's own has to carry the flags over. */
   static async onPf2ePreReroll(oldRoll, ..._args) {
-    if (!game.user.isGM) return;
-
     const messageId = oldRoll?.options?.messageId || oldRoll?.messageId;
     let oldMessage = messageId ? game.messages.get(messageId) : null;
     if (!oldMessage) {
-      const recentMessages = game.messages.contents.slice(-20);
-      oldMessage = recentMessages.find(msg =>
-        msg.rolls?.some(r => r === oldRoll || r.total === oldRoll?.total)
+      // Several recent rolls can have the same total: the one waiting for the GM is meant.
+      const sameRoll = game.messages.contents.slice(-20).filter(msg =>
+        msg.rolls?.some(r => r === oldRoll || (r.total === oldRoll?.total && r.formula === oldRoll?.formula))
       );
+      const isWaiting = msg => msg.flags?.[MODULE_ID]?.needsConfirmation || msg.flags?.[MODULE_ID]?.needsCounteractConfirmation;
+      oldMessage = sameRoll.findLast(isWaiting) ?? sameRoll.at(-1);
     }
 
     if (!oldMessage) {
@@ -688,6 +689,9 @@ export class SocketService {
     }
 
     this._lastRerollOldMessageId = oldMessage.id;
+    const speakerActorId = oldMessage.speaker?.actor;
+    const isTheReroll = newMsg => getSystemFlags(newMsg)?.context?.isReroll
+      && (!speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId);
 
     if (oldMessage.flags?.['pf2e-afflictioner']?.needsConfirmation) {
       this._lastRerollConfirmationFlags = {
@@ -700,9 +704,8 @@ export class SocketService {
       };
 
       const confirmationFlags = { ...this._lastRerollConfirmationFlags };
-      const speakerActorId = oldMessage.speaker?.actor;
       watchChatMessage(
-        (newMsg) => !speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId,
+        isTheReroll,
         (newMsg) => newMsg.update({ 'flags.pf2e-afflictioner': confirmationFlags }),
         { timeoutMs: 60000 }
       );
@@ -710,9 +713,8 @@ export class SocketService {
 
     if (oldMessage.flags?.['pf2e-afflictioner']?.needsCounteractConfirmation) {
       const counteractFlags = { ...oldMessage.flags['pf2e-afflictioner'] };
-      const speakerActorId = oldMessage.speaker?.actor;
       watchChatMessage(
-        (newMsg) => !speakerActorId || newMsg.speaker?.actor === speakerActorId || newMsg.actor?.id === speakerActorId,
+        isTheReroll,
         (newMsg) => newMsg.update({ 'flags.pf2e-afflictioner': counteractFlags }),
         { timeoutMs: 60000 }
       );
