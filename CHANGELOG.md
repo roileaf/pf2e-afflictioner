@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.12] - 2026-12-23
+
+### Fixed
+
+- **A player's reroll no longer loses the GM's confirm button**: With "require save confirmation" on, a player who rerolled an affliction save with a Hero Point left the affliction stuck, as the GM got no "Apply consequences" button for the new roll. It is there now and applies the new result, for first saves and stage saves alike.
+
 ## [3.7.11] - 2026-12-23
 
 ### Changed
