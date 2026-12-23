@@ -3,6 +3,7 @@
 // silently drift behind the shipped feature set.
 export const featureInventory = {
   'AddictionService.test.js': ['legacy-addiction'],
+  'ModuleSocket.test.js': ['optional-integration-contracts'],
   'AfflictionServicePoisonHouseRule.test.js': ['poison-success-house-rule'],
   'AfflictionChatRecoveryRestriction.test.js': ['recovery-restrictions'],
   'AfflictionChatVisibility.test.js': ['parser-advanced-syntax', 'chat-message-privacy'],

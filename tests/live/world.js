@@ -713,11 +713,12 @@ async function runWorkflow(name, fixture) {
     const sent = await m.storyframe.StoryframeIntegrationService.sendSaveRequest(target, affliction(), 'initial');
     checks.push(assertion('Storyframe integration reports actual availability', available === (game.settings.get(MODULE, 'integrateWithStoryframe') && game.modules.get('storyframe')?.active === true && !!game.storyframe?.socketManager)));
     checks.push(assertion('unavailable Storyframe integration fails closed', available || sent === false));
-    checks.push(assertion('socketlib authority API initialized', !!game.modules.get('socketlib')?.active && !!globalThis.socketlib));
+    const { SocketService } = await import('../../scripts/services/SocketService.js');
+    checks.push(assertion('GM socket initialized', !!SocketService.socket));
   } else if (name === 'foundry14-pf2e-compatibility') {
     checks.push(assertion('Foundry generation 14 is live', game.release.generation === 14, game.release));
     checks.push(assertion('PF2e system is live', game.system.id === 'pf2e', game.system));
-    checks.push(assertion('required modules are active', ['lib-wrapper', 'socketlib'].every(id => game.modules.get(id)?.active)));
+    checks.push(assertion('required modules are active', ['lib-wrapper'].every(id => game.modules.get(id)?.active)));
     checks.push(assertion('Afflictioner metadata matches runtime', game.modules.get(MODULE)?.version && game.modules.get(MODULE).active));
   } else {
     throw Error(`Unknown live workflow: ${name}`);

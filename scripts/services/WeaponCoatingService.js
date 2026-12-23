@@ -646,7 +646,7 @@ export class WeaponCoatingService {
 
   /**
    * Routes the coating duration prompt to the GM client via socket.
-   * If the current user is GM (or socketlib is unavailable), calls directly.
+   * If the current user is GM (or the socket is not ready yet), calls directly.
    * @returns {Promise<string|null>} The chosen mode, or null if cancelled
    */
   static async promptCoatingDuration() {
@@ -1363,7 +1363,7 @@ export class WeaponCoatingService {
     if (SocketService.socket) {
       return SocketService.requestApplyWeaponCoating(this._getStorageReference(actor), weaponId, coatingParams);
     }
-    console.error('PF2e Afflictioner | socketlib is required for coating weapons on unowned actors');
+    console.error('PF2e Afflictioner | Socket not ready: cannot coat weapons on unowned actors');
     return false;
   }
 
@@ -1377,7 +1377,7 @@ export class WeaponCoatingService {
     if (SocketService.socket) {
       return SocketService.requestApplyWeaponInjection(this._getStorageReference(actor), weaponId, injectionParams);
     }
-    console.error('PF2e Afflictioner | socketlib is required for loading injection weapons on unowned actors');
+    console.error('PF2e Afflictioner | Socket not ready: cannot load injection weapons on unowned actors');
     return false;
   }
 
@@ -1391,7 +1391,7 @@ export class WeaponCoatingService {
     if (SocketService.socket) {
       return SocketService.requestRemoveWeaponCoating(this._getStorageReference(actor), weaponId);
     }
-    console.error('PF2e Afflictioner | socketlib is required for removing coatings on unowned actors');
+    console.error('PF2e Afflictioner | Socket not ready: cannot remove coatings on unowned actors');
     return false;
   }
 
@@ -1405,7 +1405,7 @@ export class WeaponCoatingService {
     if (SocketService.socket) {
       return SocketService.requestRemoveWeaponInjection(this._getStorageReference(actor), weaponId);
     }
-    console.error('PF2e Afflictioner | socketlib is required for removing injection loads on unowned actors');
+    console.error('PF2e Afflictioner | Socket not ready: cannot remove injection loads on unowned actors');
     return false;
   }
 

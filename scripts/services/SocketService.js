@@ -2,6 +2,7 @@ import { MODULE_ID, DEGREE_OF_SUCCESS } from '../constants.js';
 import { VisualService } from './VisualService.js';
 import { AfflictionService } from './AfflictionService.js';
 import { FeatsService } from './FeatsService.js';
+import { ModuleSocket } from './ModuleSocket.js';
 import * as AfflictionStore from '../stores/AfflictionStore.js';
 import { getSystemFlags } from '../systemCompat.js';
 import { watchChatMessage } from '../utils.js';
@@ -136,11 +137,7 @@ export class SocketService {
   }
 
   static initialize() {
-    if (!game.modules.get('socketlib')?.active) {
-      return;
-    }
-
-    this.socket = socketlib.registerModule(MODULE_ID);
+    this.socket = new ModuleSocket(MODULE_ID);
 
     this.socket.register('refreshAfflictionIndicators', this.refreshAfflictionIndicators.bind(this));
     this.socket.register('notifyAfflictionChange', this.notifyAfflictionChange.bind(this));

@@ -16,7 +16,7 @@
 | UI | GM manager render, player permission gate, token indicator/tint, monitor popover |
 | Regions | v14 registration/config contracts plus real region affliction application and skip-existing behavior |
 | Settings | world-setting write/read/restore |
-| Integrations | Visioner API/stage visibility, Storyframe fail-closed contract, socketlib authority availability |
+| Integrations | Visioner API/stage visibility, Storyframe fail-closed contract, GM socket availability |
 | Environment | Foundry 14, PF2e, dependencies, runtime module metadata |
 
 Excluded: one-time migrations, third-party Storyframe network transport,

@@ -9,7 +9,7 @@ explicitly names it.
 ## First run
 
 1. Launch the disposable Foundry 14 / PF2e world used by Visioner live tests.
-2. Enable this source checkout, PF2e Visioner, libWrapper, and socketlib.
+2. Enable this source checkout, PF2e Visioner, and libWrapper.
 3. Use the same GM and player accounts configured for Visioner.
 4. Run `npm ci` and `npx playwright install chromium` once.
 5. Run `npm run test:live:full`.

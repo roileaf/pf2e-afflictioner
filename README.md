@@ -46,7 +46,6 @@ For an off-scene actor, pass `null` as the token and the actor as the fourth arg
 - **FoundryVTT**: v13+
 - **PF2e System**: v7.0.0+
 - **lib-wrapper**: Required
-- **socketlib**: Required
 
 ### Optional
 
