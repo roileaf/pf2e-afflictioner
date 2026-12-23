@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.11] - 2026-12-23
+
+### Changed
+
+- **socketlib is no longer needed**: Afflictioner now uses Foundry's own sockets, so there is one less module to install. Keep socketlib on until everyone has reloaded after updating; then you can turn it off if nothing else uses it.
+
+### Fixed
+
+- **Requests left waiting when a GM leaves**: If the GM who was asked for something, such as a coating duration, disconnects while another GM stays online, the player's request now ends instead of waiting forever.
+
 ## [3.7.10] - 2026-12-16
 
 ### Fixed
